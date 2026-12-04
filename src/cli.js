@@ -115,7 +115,7 @@ async function setup(flags) {
     writeConfig(config)
     console.log(`Claude Code: status line registered in ${file}`)
     if (previous) console.log(`  Your existing status line is kept: ${previous.command}`)
-    console.log('  Usage is sent while Claude Code is running (claude.ai Pro/Max/Ultra plans).')
+    console.log('  Usage is sent after Claude Code receives a response in an interactive session (claude.ai Pro/Max/Ultra plans).')
   }
 
   // Codex
@@ -203,6 +203,11 @@ function uninstall() {
 }
 
 export async function main(argv) {
+  // Exit quietly when the reader goes away (e.g. `even-usage-widget status | head`).
+  process.stdout.on('error', (err) => {
+    if (err.code === 'EPIPE') process.exit(0)
+    throw err
+  })
   const [command, ...args] = argv
   const { flags, rest } = parseArgs(args)
   switch (command) {

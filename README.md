@@ -28,7 +28,11 @@ Windows: the Claude Code part should work but is untested; automatic Codex sync 
 ### 1. Install the plugin and get your key
 
 1. Install **Usage Widget** from Even Hub in the Even Realities app.
-2. Open it. The phone screen shows **Your key** (a UUID such as `3f2504e0-4f89-41d3-9a0c-0305e82c3301`) and the setup command with your key already filled in.
+2. Open it and choose your language. The phone screen shows two ways to set up your PC, each with a Copy button. Both include your key (a UUID such as `3f2504e0-4f89-41d3-9a0c-0305e82c3301`):
+   - **Run a command**: install and setup in one line. Paste it into a terminal on your PC and skip to step 4. (Windows PowerShell 5.1 does not support `&&`: run the two parts separately.)
+   - **Ask your AI agent**: a message for Claude Code or Codex on your PC. The agent follows [docs/agent-setup.md](docs/agent-setup.md) and does steps 2–4 for you.
+
+The steps below do the same by hand.
 
 ### 2. Install the collector on your PC
 
