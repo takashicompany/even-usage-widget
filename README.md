@@ -1,15 +1,93 @@
 # even-usage-widget
 
-PC-side collector for the **Even Usage Widget**: shows your AI coding agents' current usage (%) and time until the next reset on the Even Realities G2 Dashboard.
-
-> Status: work in progress.
+Shows your AI coding agents' current usage (%) and time until the next reset on the Even Realities G2 Dashboard.
 
 ```
-Claude  5h  42%  2h13m
-        7d  18%  3d4h
-Codex   7d   2%  6d0h
+Claude  5h   42%  2h13m
+        7d   18%  3d4h
+Codex   7d    2%  6d0h
 updated 3m ago
 ```
+
+This repository is the **PC-side collector**. It reads usage from Claude Code and Codex on your PC and sends it to the Usage Widget, which shows it on your glasses.
+
+> Status: beta.
+
+## Requirements
+
+- Even Realities G2 and the Even Realities app **2.5.0 or later** (Dashboard widgets).
+- A PC (Linux or macOS) with **Node.js 18 or later**.
+- At least one of:
+  - **Claude Code** v2.1.80 or later, signed in with a claude.ai **Pro, Max or Ultra** plan.
+  - **Codex CLI**, signed in with a ChatGPT account.
+
+Windows: the Claude Code part should work but is untested; automatic Codex sync is not supported yet (run `even-usage-widget codex` by hand).
+
+## Setup
+
+### 1. Install the plugin and get your key
+
+1. Install **Usage Widget** from Even Hub in the Even Realities app.
+2. Open it. The phone screen shows **Your key** (a UUID such as `3f2504e0-4f89-41d3-9a0c-0305e82c3301`) and the setup command with your key already filled in.
+
+### 2. Install the collector on your PC
+
+```sh
+npm install -g github:takashicompany/even-usage-widget
+```
+
+This needs `git`. If you get a permission error (`EACCES`), see npm's guide: https://docs.npmjs.com/resolving-eacces-permissions-errors-when-installing-packages-globally
+
+Check that it works:
+
+```sh
+even-usage-widget --version
+```
+
+### 3. Connect your PC
+
+Replace `<your-key>` with the key from step 1 (or copy the whole command from the plugin screen):
+
+```sh
+even-usage-widget setup --key <your-key>
+```
+
+This:
+
+- saves the key,
+- registers the collector as Claude Code's status line (if Claude Code is installed) — **your existing status line keeps working**,
+- reads and sends Codex usage once, and sets up a background job that sends it every 5 minutes (if Codex is installed).
+
+If you use the background job (the default) on Linux, note that it is a systemd user timer, which runs only while you are logged in. To keep Codex usage updated while you are logged out, also run:
+
+```sh
+loginctl enable-linger
+```
+
+Options:
+
+| Option | Effect |
+|---|---|
+| `--no-claude` | Do not touch Claude Code |
+| `--no-codex` | Do not set up Codex |
+| `--no-schedule` | Do not install the background job for Codex. Send manually with `even-usage-widget codex` |
+
+You can run `setup` again at any time (for example with a new key).
+
+### 4. Check
+
+```sh
+even-usage-widget status
+```
+
+It shows when each agent last sent data and what the widget shows.
+
+- Claude Code sends its usage only after Claude Code receives a response from Claude. Right after setup it shows `last sent: never`: send one message in Claude Code, wait a few seconds, and run `status` again.
+- With `--no-schedule`, Codex is sent by `setup` once and then only when you run `even-usage-widget codex`. That command prints `sent` when values were sent, and `unchanged since the last send, nothing to send` when nothing changed — this is not an error.
+
+### 5. Add the widget to your Dashboard
+
+Add **Usage Widget** to your Dashboard in the Even Realities app. The widget refreshes every 5 minutes.
 
 ## What it sends
 
@@ -19,37 +97,70 @@ For each rate-limit window of each agent, only:
 - reset time
 - window length
 
-These values are sent together with your widget key (shown in the Even Hub plugin). Credentials, prompts, code and conversation content are never read or sent.
+These values are sent together with your key. Credentials, prompts, code and conversation content are never read or sent.
 
-To avoid unnecessary traffic, values are sent only when they change, and at most once every 5 minutes.
+To avoid unnecessary traffic, values are sent only when they change (at most once every 5 minutes), plus once every 30 minutes so the widget knows the data is still current.
 
-## Claude Code (statusline)
+## How it works
+
+### Claude Code (status line)
 
 Usage is read from Claude Code's official [status line](https://code.claude.com/docs/en/statusline) feature.
 
-- Claude Code runs the configured `statusLine` command and passes session data as JSON on stdin.
-- For claude.ai subscribers, that JSON contains `rate_limits.five_hour` and `rate_limits.seven_day`, each with `used_percentage` (0–100) and `resets_at` (Unix epoch seconds).
-- The collector is registered as the `statusLine` command in `~/.claude/settings.json`.
-- **If you already use a status line, it keeps working**: the collector runs your existing command with the same input and prints its output unchanged.
+- Claude Code runs the configured `statusLine` command and passes session data as JSON on stdin. For claude.ai subscribers, that JSON contains `rate_limits.five_hour` and `rate_limits.seven_day`, each with `used_percentage` and `resets_at`.
+- `setup` registers the collector as the `statusLine` command in `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`). Before the first change, a copy of that file is saved as `settings.json.even-usage-widget.bak` (running `setup` again does not overwrite it).
+- The registered command uses absolute paths to Node.js and to this package. If you switch or remove that Node.js version (e.g. with nvm), run `setup` again.
+- If you already had a status line, the collector runs it with the same input and prints its output unchanged. Your other status line options (such as `padding`) are kept.
 
-Requirements and limitations:
+Limitations:
 
-- Claude Code v2.1.80 or later.
-- claude.ai Pro, Max or Ultra plan. API-key usage has no `rate_limits`.
-- Values are available after the first API response in a session, and are updated only while Claude Code is running.
+- Values are available after the first response in a session, and are updated only while Claude Code is running.
 - Usage from other places (e.g. claude.ai on the web) is reflected the next time Claude Code receives updated values.
+- If a project's `.claude/settings.json` or your organization's managed settings define their own `statusLine`, that one is used instead, and usage from those sessions is not sent.
 
-## Codex (app-server)
+### Codex (app-server)
 
-Usage is read through the official [Codex app-server](https://learn.chatgpt.com/docs/app-server) JSON-RPC method `account/rateLimits/read`.
+Usage is read through the official [Codex app-server](https://learn.chatgpt.com/docs/app-server) method `account/rateLimits/read`.
 
-- Each window contains `usedPercent`, `windowDurationMins` and `resetsAt`.
 - Authentication is handled by Codex itself; the collector does not read Codex credentials.
-- The set of windows depends on your plan (for example, some plans have only a weekly window). Labels such as `5h` and `7d` are derived from the window length.
+- The set of windows depends on your plan (some plans have only a weekly window). Labels such as `5h` and `7d` come from the window length.
+- Background job: a systemd user timer on Linux (`even-usage-widget-codex.timer`), a launchd agent on macOS (`company.takashi.even-usage-widget.codex`).
 
-Requirements:
+## Commands
 
-- Codex CLI signed in with a ChatGPT account.
+| Command | Description |
+|---|---|
+| `even-usage-widget setup --key <key>` | Connect this PC |
+| `even-usage-widget status` | Show state and what the widget shows |
+| `even-usage-widget codex` | Read Codex usage now and send it |
+| `even-usage-widget uninstall` | Undo setup |
+| `even-usage-widget --help` | Help |
+
+Files:
+
+- Settings and state: `~/.config/even-usage-widget/` (`config.json`, `state.json`, `log.txt`)
+
+## Uninstall
+
+Run these **in this order** (if the package is removed first, Claude Code's status line points to a missing file):
+
+```sh
+even-usage-widget uninstall
+npm uninstall -g even-usage-widget
+```
+
+`uninstall` restores your previous Claude Code status line, deletes `settings.json.even-usage-widget.bak`, removes the Codex background job and deletes `~/.config/even-usage-widget/`.
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| `status` shows `last error: ...` | Network connection; details are in `~/.config/even-usage-widget/log.txt` |
+| Claude Code `last sent: never` | Send one message in Claude Code, wait a few seconds, run `status` again. API-key users have no usage limits to show |
+| Codex shows no windows | Run `codex` and sign in with ChatGPT |
+| Widget shows `Open the plugin to set up.` | Open the Usage Widget plugin once so it creates your key |
+| Widget shows `No data yet.` | Run `setup` with the key shown in the plugin, then `status` |
+| Claude Code's status line broke after changing Node.js | Run `even-usage-widget setup --key <your-key>` again |
 
 ## References
 

@@ -1,0 +1,21 @@
+{
+  "name": "even-usage-widget",
+  "version": "0.1.0",
+  "description": "PC-side collector for the Usage Widget: sends Claude Code and Codex usage (%) and reset times to your Even Realities G2 Dashboard.",
+  "type": "module",
+  "bin": {
+    "even-usage-widget": "bin/even-usage-widget.js"
+  },
+  "files": ["bin", "src"],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/takashicompany/even-usage-widget.git"
+  },
+  "license": "MIT"
+}

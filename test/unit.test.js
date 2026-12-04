@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'euw-test-'))
+process.env.CLAUDE_CONFIG_DIR = path.join(tmp, 'claude')
+process.env.EVEN_USAGE_WIDGET_CONFIG_DIR = path.join(tmp, 'config')
+
+const { windowsFromStatusline, installStatusLine, uninstallStatusLine, isOurStatusLine } = await import('../src/claude.js')
+const { windowsFromRateLimits } = await import('../src/codex.js')
+const { decide, fingerprint, MIN_INTERVAL, HEARTBEAT } = await import('../src/sync.js')
+
+test('windowsFromStatusline maps five_hour and seven_day', () => {
+  const w = windowsFromStatusline({
+    rate_limits: {
+      five_hour: { used_percentage: 23.5, resets_at: 1738425600 },
+      seven_day: { used_percentage: 41.2, resets_at: 1738857600 },
+      spend_limit: { used_percentage: 62.8, resets_at: 1740787200 },
+    },
+  })
+  assert.deepEqual(w, [
+    { minutes: 300, used_percent: 23.5, resets_at: 1738425600 },
+    { minutes: 10080, used_percent: 41.2, resets_at: 1738857600 },
+  ])
+  assert.deepEqual(windowsFromStatusline({}), [])
+  assert.deepEqual(windowsFromStatusline({ rate_limits: { five_hour: {} } }), [])
+})
+
+test('windowsFromRateLimits maps primary and secondary', () => {
+  assert.deepEqual(
+    windowsFromRateLimits({ primary: { usedPercent: 3, windowDurationMins: 10080, resetsAt: 1796894487 }, secondary: null }),
+    [{ minutes: 10080, used_percent: 3, resets_at: 1796894487 }],
+  )
+  assert.deepEqual(windowsFromRateLimits(null), [])
+})
+
+test('decide: first send, throttle, heartbeat', () => {
+  const w1 = [{ minutes: 300, used_percent: 10.2, resets_at: 100 }]
+  const w1b = [{ minutes: 300, used_percent: 10.4, resets_at: 100 }]
+  const w2 = [{ minutes: 300, used_percent: 11, resets_at: 100 }]
+  assert.equal(fingerprint(w1), fingerprint(w1b))
+  assert.deepEqual(decide({}, w1, 1000), { action: 'send' })
+  const sent = { lastSent: { at: 1000, fingerprint: fingerprint(w1) } }
+  assert.deepEqual(decide(sent, w1b, 1010), { action: 'skip' })
+  assert.deepEqual(decide(sent, w2, 1010), { action: 'wait', until: 1000 + MIN_INTERVAL })
+  assert.deepEqual(decide(sent, w2, 1000 + MIN_INTERVAL), { action: 'send' })
+  assert.deepEqual(decide(sent, w1, 1000 + HEARTBEAT), { action: 'send' })
+  const failed = { ...sent, lastAttemptAt: 2000, lastError: 'HTTP 500' }
+  assert.equal(decide(failed, w2, 2010).action, 'wait')
+})
+
+test('installStatusLine keeps an existing status line and restores it', () => {
+  const file = path.join(process.env.CLAUDE_CONFIG_DIR, 'settings.json')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const original = { type: 'command', command: '~/.claude/my-statusline.sh', padding: 2 }
+  fs.writeFileSync(file, JSON.stringify({ model: 'opus', statusLine: original }))
+
+  const ours = 'node cli.js statusline --from=even-usage-widget'
+  const { previous } = installStatusLine(ours, null)
+  assert.deepEqual(previous, original)
+  let settings = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.equal(settings.model, 'opus')
+  assert.deepEqual(settings.statusLine, { type: 'command', command: ours, padding: 2 })
+  assert.ok(isOurStatusLine(settings.statusLine))
+  assert.ok(fs.existsSync(`${file}.even-usage-widget.bak`))
+
+  // Running setup again must not lose the original status line.
+  const again = installStatusLine(ours, previous)
+  assert.deepEqual(again.previous, original)
+  assert.deepEqual(JSON.parse(fs.readFileSync(`${file}.even-usage-widget.bak`, 'utf8')).statusLine, original)
+
+  assert.equal(uninstallStatusLine(previous).changed, true)
+  settings = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.deepEqual(settings.statusLine, original)
+  assert.equal(fs.existsSync(`${file}.even-usage-widget.bak`), false)
+})
+
+test('installStatusLine without an existing status line', () => {
+  const file = path.join(process.env.CLAUDE_CONFIG_DIR, 'settings.json')
+  fs.writeFileSync(file, JSON.stringify({}))
+  const { previous } = installStatusLine('x statusline --from=even-usage-widget', null)
+  assert.equal(previous, null)
+  uninstallStatusLine(null)
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).statusLine, undefined)
+})
