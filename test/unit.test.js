@@ -10,7 +10,7 @@ process.env.EVEN_USAGE_WIDGET_CONFIG_DIR = path.join(tmp, 'config')
 
 const { windowsFromStatusline, installStatusLine, uninstallStatusLine, isOurStatusLine } = await import('../src/claude.js')
 const { windowsFromRateLimits } = await import('../src/codex.js')
-const { decide, fingerprint, MIN_INTERVAL, HEARTBEAT } = await import('../src/sync.js')
+const { decide, fingerprint, MIN_INTERVAL } = await import('../src/sync.js')
 
 test('windowsFromStatusline maps five_hour and seven_day', () => {
   const w = windowsFromStatusline({
@@ -46,7 +46,7 @@ test('decide: first send, throttle, heartbeat', () => {
   assert.deepEqual(decide(sent, w1b, 1010), { action: 'skip' })
   assert.deepEqual(decide(sent, w2, 1010), { action: 'wait', until: 1000 + MIN_INTERVAL })
   assert.deepEqual(decide(sent, w2, 1000 + MIN_INTERVAL), { action: 'send' })
-  assert.deepEqual(decide(sent, w1, 1000 + HEARTBEAT), { action: 'send' })
+  assert.deepEqual(decide(sent, w1, 1000 + 86400), { action: 'skip' }) // unchanged: never resent
   const failed = { ...sent, lastAttemptAt: 2000, lastError: 'HTTP 500' }
   assert.equal(decide(failed, w2, 2010).action, 'wait')
 })

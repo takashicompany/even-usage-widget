@@ -103,7 +103,7 @@ For each rate-limit window of each agent, only:
 
 These values are sent together with your key. Credentials, prompts, code and conversation content are never read or sent.
 
-To avoid unnecessary traffic, values are sent only when they change (at most once every 5 minutes), plus once every 30 minutes so the widget knows the data is still current.
+To avoid unnecessary traffic, values are sent only when they change (whole percent, reset time or window length), at most once every 5 minutes. Nothing is sent while they stay the same.
 
 ## How it works
 

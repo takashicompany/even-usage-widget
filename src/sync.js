@@ -4,14 +4,13 @@
 // - Send when the values changed (whole percent, reset time or window length),
 //   but at most once every MIN_INTERVAL. A change that arrives sooner is sent
 //   when the interval has passed.
-// - Even without a change, send once every HEARTBEAT so the widget can show
-//   that the data is still current.
+// - Nothing is sent while the values stay the same (no periodic resend), to keep
+//   traffic and server writes low.
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { log, readConfig, readState, writeState } from './store.js'
 
 export const MIN_INTERVAL = 5 * 60
-export const HEARTBEAT = 30 * 60
 const RETRY_AFTER = 60
 const REQUEST_TIMEOUT_MS = 10_000
 
@@ -40,7 +39,7 @@ export function decide(agentState, windows, now) {
     const due = last.at + MIN_INTERVAL
     return now >= due ? { action: 'send' } : { action: 'wait', until: due }
   }
-  return now >= last.at + HEARTBEAT ? { action: 'send' } : { action: 'skip' }
+  return { action: 'skip' }
 }
 
 export async function postUsage(config, agent, windows) {
