@@ -10,7 +10,7 @@ process.env.EVEN_USAGE_WIDGET_CONFIG_DIR = path.join(tmp, 'config')
 
 const { windowsFromStatusline, installStatusLine, uninstallStatusLine, isOurStatusLine } = await import('../src/claude.js')
 const { windowsFromRateLimits } = await import('../src/codex.js')
-const { decide, fingerprint, MIN_INTERVAL } = await import('../src/sync.js')
+const { decide, fingerprint, mergeWindows, MIN_INTERVAL } = await import('../src/sync.js')
 
 test('windowsFromStatusline maps five_hour and seven_day', () => {
   const w = windowsFromStatusline({
@@ -84,4 +84,30 @@ test('installStatusLine without an existing status line', () => {
   assert.equal(previous, null)
   uninstallStatusLine(null)
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).statusLine, undefined)
+})
+
+test('mergeWindows: an idle session cannot overwrite newer values', () => {
+  const now = 1000
+  const d7 = (used_percent, resets_at) => ({ minutes: 10080, used_percent, resets_at })
+  const h5 = (used_percent, resets_at) => ({ minutes: 300, used_percent, resets_at })
+  // Same period: the higher percent wins.
+  assert.deepEqual(mergeWindows([d7(95, 5000)], [d7(94, 5000)], now), [d7(95, 5000)])
+  assert.deepEqual(mergeWindows([d7(94, 5000)], [d7(95, 5000)], now), [d7(95, 5000)])
+  // Small jitter in the reset time is the same period.
+  assert.deepEqual(mergeWindows([d7(95, 5000)], [d7(94, 5060)], now), [d7(95, 5000)])
+  // A newer period wins even with a lower percent.
+  assert.deepEqual(mergeWindows([d7(2, 90000)], [d7(95, 5000)], now), [d7(2, 90000)])
+  assert.deepEqual(mergeWindows([d7(95, 5000)], [d7(2, 90000)], now), [d7(2, 90000)])
+  // Expired values count as 0% with an unknown reset time.
+  const expired = { minutes: 10080, used_percent: 0, resets_at: null }
+  assert.deepEqual(mergeWindows([d7(95, 900)], [d7(95, 900)], now), [expired])
+  assert.deepEqual(mergeWindows([expired], [d7(95, 900)], now), [expired])
+  assert.deepEqual(mergeWindows([expired], [d7(3, 90000)], now), [d7(3, 90000)])
+  // Windows are merged separately; a window missing from the input is kept.
+  assert.deepEqual(
+    fingerprint(mergeWindows([h5(40, 2000), d7(95, 5000)], [d7(94, 5000)], now)),
+    fingerprint([h5(40, 2000), d7(95, 5000)]),
+  )
+  // Nothing known yet: the input is used as is.
+  assert.deepEqual(mergeWindows(undefined, [d7(10, 5000)], now), [d7(10, 5000)])
 })

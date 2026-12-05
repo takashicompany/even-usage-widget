@@ -107,6 +107,8 @@ The server keeps the values of the last 8 days (one entry each time they change)
 
 To avoid unnecessary traffic, values are sent only when they change (whole percent, reset time or window length), at most once every 5 minutes. Nothing is sent while they stay the same.
 
+When several Claude Code sessions are open, each one reports the values it received last, so an idle session may report older values. For each window the collector keeps the newer value: the one with the later reset time, or with the same reset time the higher percent (usage only goes up within a period). A value whose reset time has passed counts as 0%.
+
 ## How it works
 
 ### Claude Code (status line)

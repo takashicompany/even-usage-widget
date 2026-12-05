@@ -25,6 +25,39 @@ export function fingerprint(windows) {
   )
 }
 
+/** Reset times within this many seconds of each other belong to the same window period. */
+export const SAME_RESET_TOLERANCE = 10 * 60
+
+/** Which of two values of the same window is newer: 1 if b, -1 if a. */
+function newer(a, b) {
+  const ra = a.resets_at
+  const rb = b.resets_at
+  if (ra != null && rb != null && Math.abs(ra - rb) > SAME_RESET_TOLERANCE) return rb > ra ? 1 : -1
+  // Same period: usage only goes up within a period.
+  if (b.used_percent !== a.used_percent) return b.used_percent > a.used_percent ? 1 : -1
+  return (rb ?? 0) > (ra ?? 0) ? 1 : -1
+}
+
+/**
+ * Merges newly read windows with the values already known.
+ * Several Claude Code sessions report the values they last received, so an idle
+ * session keeps sending older values. Per window (by length):
+ * - a later reset time wins (a newer period),
+ * - with the same reset time, the higher percent wins (usage only goes up),
+ * - a value whose reset time has passed is expired: it counts as 0% with an unknown reset time.
+ */
+export function mergeWindows(known, incoming, now) {
+  const byMinutes = new Map()
+  for (const w of [...(known ?? []), ...incoming]) {
+    const key = w.minutes ?? null
+    const current = byMinutes.get(key)
+    byMinutes.set(key, current && newer(current, w) < 0 ? current : w)
+  }
+  return [...byMinutes.values()].map((w) =>
+    w.resets_at != null && w.resets_at <= now ? { minutes: w.minutes, used_percent: 0, resets_at: null } : w,
+  )
+}
+
 /**
  * @returns {{action: 'skip'} | {action: 'send'} | {action: 'wait', until: number}}
  */
@@ -109,10 +142,12 @@ function spawnFlush(agent, delaySeconds) {
  * Records new values and sends them according to the rules.
  * background=true never blocks on the network (used by the status line).
  */
-export async function record(agent, windows, { background }) {
+export async function record(agent, incoming, { background }) {
   const now = nowSec()
   const state = readState()
   const agentState = state[agent] ?? {}
+  const known = agentState.pending?.windows ?? agentState.lastSent?.windows
+  const windows = mergeWindows(known, incoming, now)
   const decision = decide(agentState, windows, now)
   if (decision.action === 'skip') return decision
 
