@@ -103,6 +103,8 @@ For each rate-limit window of each agent, only:
 
 These values are sent together with your key. Credentials, prompts, code and conversation content are never read or sent.
 
+The server keeps the values of the last 8 days (one entry each time they change) so the plugin can draw a usage graph. Data not updated for 30 days is deleted.
+
 To avoid unnecessary traffic, values are sent only when they change (whole percent, reset time or window length), at most once every 5 minutes. Nothing is sent while they stay the same.
 
 ## How it works
