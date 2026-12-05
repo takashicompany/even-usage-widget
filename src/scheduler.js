@@ -36,7 +36,7 @@ export function installScheduler({ node, cli, pathEnv }) {
     fs.writeFileSync(
       path.join(dir, `${NAME}.service`),
       `[Unit]
-Description=Send Codex usage to the Usage Widget
+Description=Send Codex usage to the AI Usage Meter
 
 [Service]
 Type=oneshot
@@ -47,7 +47,7 @@ ExecStart=${quote(node)} ${quote(cli)} codex --quiet
     fs.writeFileSync(
       path.join(dir, `${NAME}.timer`),
       `[Unit]
-Description=Send Codex usage to the Usage Widget every 5 minutes
+Description=Send Codex usage to the AI Usage Meter every 5 minutes
 
 [Timer]
 OnBootSec=1min

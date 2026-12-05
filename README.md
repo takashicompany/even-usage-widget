@@ -9,7 +9,7 @@ Codex   7d    2%  6d0h
 updated 3m ago
 ```
 
-This repository is the **PC-side collector**. It reads usage from Claude Code and Codex on your PC and sends it to the Usage Widget, which shows it on your glasses.
+This repository is the **PC-side collector**. It reads usage from Claude Code and Codex on your PC and sends it to the AI Usage Meter, which shows it on your glasses.
 
 > Status: beta.
 
@@ -27,7 +27,7 @@ Windows: the Claude Code part should work but is untested; automatic Codex sync 
 
 ### 1. Install the plugin and get your key
 
-1. Install **Usage Widget** from Even Hub in the Even Realities app.
+1. Install **AI Usage Meter** from Even Hub in the Even Realities app.
 2. Open it and choose your language. The phone screen shows two ways to set up your PC, each with a Copy button. Both include your key (a UUID such as `3f2504e0-4f89-41d3-9a0c-0305e82c3301`):
    - **Run a command**: install and setup in one line. Paste it into a terminal on your PC and skip to step 4. (Windows PowerShell 5.1 does not support `&&`: run the two parts separately.)
    - **Ask your AI agent**: a message for Claude Code or Codex on your PC. The agent follows [docs/agent-setup.md](docs/agent-setup.md) and does steps 2–4 for you.
@@ -91,7 +91,7 @@ It shows when each agent last sent data and what the widget shows.
 
 ### 5. Add the widget to your Dashboard
 
-Add **Usage Widget** to your Dashboard in the Even Realities app. The widget refreshes every 5 minutes.
+Add **AI Usage Meter** to your Dashboard in the Even Realities app. The widget refreshes every 5 minutes.
 
 ## What it sends
 
@@ -164,7 +164,7 @@ npm uninstall -g even-usage-widget
 | `status` shows `last error: ...` | Network connection; details are in `~/.config/even-usage-widget/log.txt` |
 | Claude Code `last sent: never` | Send one message in Claude Code, wait a few seconds, run `status` again. API-key users have no usage limits to show |
 | Codex shows no windows | Run `codex` and sign in with ChatGPT |
-| Widget shows `Open the plugin to set up.` | Open the Usage Widget plugin once so it creates your key |
+| Widget shows `Open the plugin to set up.` | Open the AI Usage Meter plugin once so it creates your key |
 | Widget shows `No data yet.` | Run `setup` with the key shown in the plugin, then `status` |
 | Claude Code's status line broke after changing Node.js | Run `even-usage-widget setup --key <your-key>` again |
 

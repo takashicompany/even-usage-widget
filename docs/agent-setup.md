@@ -1,8 +1,8 @@
 # Setup instructions for AI coding agents
 
-You are an AI coding agent (such as Claude Code or Codex) running on the user's PC. The user asked you to set up **even-usage-widget** with a key shown in the Usage Widget plugin on their phone. The key is a UUID such as `3f2504e0-4f89-41d3-9a0c-0305e82c3301`, and it was given to you together with the link to this page.
+You are an AI coding agent (such as Claude Code or Codex) running on the user's PC. The user asked you to set up **even-usage-widget** with a key shown in the AI Usage Meter plugin on their phone. The key is a UUID such as `3f2504e0-4f89-41d3-9a0c-0305e82c3301`, and it was given to you together with the link to this page.
 
-even-usage-widget sends the user's Claude Code and Codex usage (used percentage, reset time and window length only) to the Usage Widget server (`https://even-usage-widget.tksc.workers.dev`), which the Usage Widget on their Even Realities G2 glasses reads. Full documentation: https://github.com/takashicompany/even-usage-widget
+even-usage-widget sends the user's Claude Code and Codex usage (used percentage, reset time and window length only) to the AI Usage Meter server (`https://even-usage-widget.tksc.workers.dev`), which the AI Usage Meter on their Even Realities G2 glasses reads. Full documentation: https://github.com/takashicompany/even-usage-widget
 
 Follow these steps in order. Explain to the user what you are doing, and reply in the language the user wrote in.
 
@@ -11,7 +11,7 @@ Follow these steps in order. Explain to the user what you are doing, and reply i
 - Do not use `sudo`, and do not change npm's global settings or the system Node.js without asking the user first.
 - Do not edit `statusLine` in Claude Code's `settings.json` yourself. `even-usage-widget setup` handles it and keeps any existing status line working.
 - Do not read or print credential files (for example `~/.claude/.credentials.json` or `~/.codex/auth.json`). The tool does not need them.
-- If no key was given, or it is not a UUID, stop and ask the user to copy it again from the Usage Widget plugin.
+- If no key was given, or it is not a UUID, stop and ask the user to copy it again from the AI Usage Meter plugin.
 
 ## 1. Check the requirements
 
@@ -83,7 +83,7 @@ If `status` shows `last error: ...`, check the network connection; details are i
 Summarize briefly:
 
 - which agents were connected, and the Codex values that were sent (from the `setup` output),
-- that **Usage Widget** can now be added to the Dashboard in the Even Realities app, and that it refreshes every 5 minutes,
+- that **AI Usage Meter** can now be added to the Dashboard in the Even Realities app, and that it refreshes every 5 minutes,
 - that Claude Code usage appears after their next interactive Claude Code response (Pro, Max or Ultra plans only),
 - that if they switch Node.js versions or move `codex`, they need to run `setup` again,
 - on Linux only: the background job runs only while the user is logged in. To keep it running while logged out, the user can run `loginctl enable-linger` (do not run it without asking),

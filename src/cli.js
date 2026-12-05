@@ -13,7 +13,7 @@ const CLI_PATH = fs.realpathSync(fileURLToPath(import.meta.url))
 const KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
 const HELP = `even-usage-widget ${VERSION}
-Sends Claude Code and Codex usage (%) and reset times to the Usage Widget on Even Realities G2.
+Sends Claude Code and Codex usage (%) and reset times to the AI Usage Meter on Even Realities G2.
 
 Usage:
   even-usage-widget setup --key <key>   Connect this PC (key is shown in the Even Hub plugin)
@@ -93,7 +93,7 @@ function sendResult(decision) {
 async function setup(flags) {
   const key = String(flags.key ?? '').trim().toLowerCase()
   if (!KEY_RE.test(key)) {
-    console.error('Error: --key must be the key shown in the Usage Widget plugin (a UUID).')
+    console.error('Error: --key must be the key shown in the AI Usage Meter plugin (a UUID).')
     process.exitCode = 2
     return
   }
