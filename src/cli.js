@@ -20,9 +20,10 @@ Usage:
       --no-claude      Do not touch Claude Code
       --no-codex       Do not set up Codex
       --no-schedule    Do not install the background job for Codex
+      --force          Force-send current values, overwriting stale higher values on the server
   even-usage-widget status              Show the current state and what the widget shows
-  even-usage-widget codex               Read Codex usage now and send it
-  even-usage-widget refresh             Read current Claude usage and force-send it (fixes stale values)
+  even-usage-widget codex [--force]     Read Codex usage now and send it (--force overwrites stale values)
+  even-usage-widget refresh             Read current Claude usage and force-send it (fixes stale values; --force is implied)
   even-usage-widget uninstall           Undo setup (restores your previous status line)
   even-usage-widget --version
   even-usage-widget --help
@@ -83,6 +84,7 @@ function describeWindows(windows) {
 }
 
 function sendResult(decision) {
+  if (decision?.force) return 'force-sent'
   if (decision?.action === 'send') {
     const err = readState().codex?.lastError
     return err ? `send failed: ${err}` : 'sent'
@@ -117,6 +119,17 @@ async function setup(flags) {
     console.log(`Claude Code: status line registered in ${file}`)
     if (previous) console.log(`  Your existing status line is kept: ${previous.command}`)
     console.log('  Usage is sent after Claude Code receives a response in an interactive session (claude.ai Pro/Max/Ultra plans).')
+    if (flags.force) {
+      try {
+        const windows = await readClaudeUsage()
+        if (windows.length) {
+          await forceSend('claude', windows)
+          console.log(`Claude: ${describeWindows(windows)} (force-sent)`)
+        }
+      } catch (err) {
+        console.log(`Claude: could not force-send current usage: ${err.message}`)
+      }
+    }
   }
 
   // Codex
@@ -129,7 +142,7 @@ async function setup(flags) {
     config.codex = { command: codexPath }
     writeConfig(config)
     try {
-      const { windows, decision } = await syncCodex(config, { quiet: true })
+      const { windows, decision } = await syncCodex(config, { quiet: true, force: !!flags.force })
       console.log(windows.length ? `Codex: ${describeWindows(windows)} (${sendResult(decision)})` : 'Codex: no usage windows returned (is Codex signed in with ChatGPT?)')
     } catch (err) {
       console.log(`Codex: could not read usage: ${err.message}`)
@@ -184,7 +197,7 @@ async function codex(flags) {
     return
   }
   try {
-    const { windows, decision } = await syncCodex(config, { quiet: !!flags.quiet })
+    const { windows, decision } = await syncCodex(config, { quiet: !!flags.quiet, force: !!flags.force })
     if (!flags.quiet && windows.length) {
       console.log(`Codex: ${describeWindows(windows)} (${sendResult(decision)})`)
     }
@@ -237,7 +250,7 @@ export async function main(argv) {
     case 'setup':
       return setup(flags)
     case 'statusline':
-      return statusline()
+      return statusline({ force: !!flags.force })
     case 'codex':
       return codex(flags)
     case 'refresh':

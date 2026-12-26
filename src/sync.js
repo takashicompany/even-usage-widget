@@ -103,6 +103,10 @@ export async function sendPending(agent) {
   if (!pending) return false
   const now = nowSec()
   try {
+    if (pending.force) {
+      await forceSend(agent, pending.windows)
+      return true
+    }
     await postUsage(config, agent, pending.windows)
     const fresh = readState()
     fresh[agent] = {
@@ -142,10 +146,30 @@ function spawnFlush(agent, delaySeconds) {
  * Records new values and sends them according to the rules.
  * background=true never blocks on the network (used by the status line).
  */
-export async function record(agent, incoming, { background }) {
+export async function record(agent, incoming, { background, force = false }) {
   const now = nowSec()
   const state = readState()
   const agentState = state[agent] ?? {}
+  if (force) {
+    // Authoritative current values: skip merging with known (possibly stale)
+    // values and skip throttling; forceSend bypasses the server-side merge
+    // that keeps the higher percent. Identical values sent moments ago are
+    // skipped so a forced status line does not reset and resend every time;
+    // after MIN_INTERVAL they are sent again in case another session has
+    // overwritten the server with a stale higher value meanwhile.
+    const last = agentState.lastSent
+    if (last?.fingerprint === fingerprint(incoming) && now - last.at < MIN_INTERVAL && !agentState.pending) {
+      return { action: 'skip' }
+    }
+    if (!background) {
+      await forceSend(agent, incoming)
+      return { action: 'send', force: true }
+    }
+    state[agent] = { ...agentState, pending: { at: now, windows: incoming, force: true }, waiterUntil: now }
+    writeState(state)
+    spawnFlush(agent, 0)
+    return { action: 'send', force: true }
+  }
   const known = agentState.pending?.windows ?? agentState.lastSent?.windows
   const windows = mergeWindows(known, incoming, now)
   const decision = decide(agentState, windows, now)

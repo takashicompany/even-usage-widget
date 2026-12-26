@@ -65,7 +65,7 @@ export function readCodexRateLimits(codexCommand = 'codex') {
 }
 
 /** Entry point of `codex`: reads Codex usage and sends it (blocking). */
-export async function syncCodex(config, { quiet = false } = {}) {
+export async function syncCodex(config, { quiet = false, force = false } = {}) {
   try {
     const snapshot = await readCodexRateLimits(config?.codex?.command || 'codex')
     const windows = windowsFromRateLimits(snapshot)
@@ -73,7 +73,7 @@ export async function syncCodex(config, { quiet = false } = {}) {
       if (!quiet) console.log('Codex returned no usage windows (is Codex signed in with a ChatGPT account?).')
       return { windows }
     }
-    const decision = await record('codex', windows, { background: false })
+    const decision = await record('codex', windows, { background: false, force })
     return { windows, decision }
   } catch (err) {
     log(`codex: ${err?.message ?? err}`)

@@ -52,7 +52,7 @@ function runPrevious(command, input) {
 }
 
 /** Entry point of `statusline`. Must never fail in a way that breaks Claude Code's status line. */
-export async function statusline() {
+export async function statusline({ force = false } = {}) {
   const raw = await readStdin()
   const config = readConfig()
   let exitCode = 0
@@ -62,7 +62,7 @@ export async function statusline() {
   try {
     if (config?.key) {
       const windows = windowsFromStatusline(JSON.parse(raw))
-      if (windows.length > 0) await record('claude', windows, { background: true })
+      if (windows.length > 0) await record('claude', windows, { background: true, force })
     }
   } catch (err) {
     log(`claude: statusline error: ${err?.message ?? err}`)

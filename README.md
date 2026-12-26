@@ -138,12 +138,14 @@ Usage is read through the official [Codex app-server](https://learn.chatgpt.com/
 
 | Command | Description |
 |---|---|
-| `even-usage-widget setup --key <key>` | Connect this PC |
+| `even-usage-widget setup --key <key> [--force]` | Connect this PC (`--force` also force-sends current Claude/Codex values) |
 | `even-usage-widget status` | Show state and what the widget shows |
-| `even-usage-widget codex` | Read Codex usage now and send it |
+| `even-usage-widget codex [--force]` | Read Codex usage now and send it (`--force` overwrites stale higher values on the server) |
 | `even-usage-widget refresh` | Read current Claude usage and force-send it (fixes stale values from old sessions) |
 | `even-usage-widget uninstall` | Undo setup |
 | `even-usage-widget --help` | Help |
+
+`--force` overwrites the values stored on the server with the current ones, even when they are lower. Normally the server keeps the higher percent within a period (so an idle Claude Code session cannot overwrite newer values), which also means a stale higher value can stick; `--force` clears the stored windows first (history is kept and the other agent's values are restored) and then sends the current values. `refresh` always forces. The status line command also accepts `--force` if added to the registered command manually.
 
 Files:
 

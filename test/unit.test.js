@@ -10,7 +10,7 @@ process.env.EVEN_USAGE_WIDGET_CONFIG_DIR = path.join(tmp, 'config')
 
 const { windowsFromStatusline, windowsFromUsage, installStatusLine, uninstallStatusLine, isOurStatusLine } = await import('../src/claude.js')
 const { windowsFromRateLimits } = await import('../src/codex.js')
-const { decide, fingerprint, mergeWindows, MIN_INTERVAL } = await import('../src/sync.js')
+const { decide, fingerprint, mergeWindows, record, MIN_INTERVAL } = await import('../src/sync.js')
 
 test('windowsFromStatusline maps five_hour and seven_day', () => {
   const w = windowsFromStatusline({
@@ -120,4 +120,35 @@ test('windowsFromUsage maps the OAuth usage response', () => {
   assert.deepEqual(w, [{ minutes: 10080, used_percent: 47.4, resets_at: 1798372800 }])
   assert.deepEqual(windowsFromUsage({}), [])
   assert.deepEqual(windowsFromUsage(null), [])
+})
+
+
+test('record with force overwrites stale higher values and preserves the other agent', async () => {
+  const configDir = process.env.EVEN_USAGE_WIDGET_CONFIG_DIR
+  fs.mkdirSync(configDir, { recursive: true })
+  fs.writeFileSync(path.join(configDir, 'config.json'), JSON.stringify({ key: 'test-key', server: 'https://example.test' }))
+  const calls = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url, options = {}) => {
+    const body = options.body ? JSON.parse(options.body) : null
+    calls.push({ path: new URL(url).pathname, body })
+    const data = new URL(url).pathname === '/v1/history'
+      ? { agents: { claude: { windows: [{ minutes: 10080, used_percent: 84, resets_at: 9999999999 }] }, codex: { windows: [{ minutes: 10080, used_percent: 1, resets_at: 9999999999 }] } } }
+      : { ok: true }
+    return { ok: true, json: async () => data }
+  }
+  try {
+    const current = [{ minutes: 10080, used_percent: 47, resets_at: 9999999999 }]
+    assert.deepEqual(await record('claude', current, { background: false, force: true }), { action: 'send', force: true })
+    assert.deepEqual(calls.map((c) => c.path), ['/v1/history', '/v1/reset', '/v1/usage', '/v1/usage'])
+    assert.equal(calls[2].body.agent, 'claude')
+    assert.equal(calls[2].body.windows[0].used_percent, 47)
+    assert.equal(calls[3].body.agent, 'codex')
+    assert.equal(calls[3].body.windows[0].used_percent, 1)
+    // Identical forced values moments later are skipped (no repeated reset).
+    assert.deepEqual(await record('claude', current, { background: false, force: true }), { action: 'skip' })
+    assert.equal(calls.length, 4)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })

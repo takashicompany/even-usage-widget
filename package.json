@@ -1,6 +1,6 @@
 {
   "name": "even-usage-widget",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "PC-side collector for the AI Usage Meter: sends Claude Code and Codex usage (%) and reset times to your Even Realities G2 Dashboard.",
   "type": "module",
   "bin": {
