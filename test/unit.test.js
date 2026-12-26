@@ -8,7 +8,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'euw-test-'))
 process.env.CLAUDE_CONFIG_DIR = path.join(tmp, 'claude')
 process.env.EVEN_USAGE_WIDGET_CONFIG_DIR = path.join(tmp, 'config')
 
-const { windowsFromStatusline, installStatusLine, uninstallStatusLine, isOurStatusLine } = await import('../src/claude.js')
+const { windowsFromStatusline, windowsFromUsage, installStatusLine, uninstallStatusLine, isOurStatusLine } = await import('../src/claude.js')
 const { windowsFromRateLimits } = await import('../src/codex.js')
 const { decide, fingerprint, mergeWindows, MIN_INTERVAL } = await import('../src/sync.js')
 
@@ -110,4 +110,14 @@ test('mergeWindows: an idle session cannot overwrite newer values', () => {
   )
   // Nothing known yet: the input is used as is.
   assert.deepEqual(mergeWindows(undefined, [d7(10, 5000)], now), [d7(10, 5000)])
+})
+
+test('windowsFromUsage maps the OAuth usage response', () => {
+  const w = windowsFromUsage({
+    five_hour: null,
+    seven_day: { utilization: 48, utilization_precise: 47.4, resets_at: '2026-12-27T12:00:00+00:00' },
+  })
+  assert.deepEqual(w, [{ minutes: 10080, used_percent: 47.4, resets_at: 1798372800 }])
+  assert.deepEqual(windowsFromUsage({}), [])
+  assert.deepEqual(windowsFromUsage(null), [])
 })

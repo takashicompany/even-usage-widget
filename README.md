@@ -141,6 +141,7 @@ Usage is read through the official [Codex app-server](https://learn.chatgpt.com/
 | `even-usage-widget setup --key <key>` | Connect this PC |
 | `even-usage-widget status` | Show state and what the widget shows |
 | `even-usage-widget codex` | Read Codex usage now and send it |
+| `even-usage-widget refresh` | Read current Claude usage and force-send it (fixes stale values from old sessions) |
 | `even-usage-widget uninstall` | Undo setup |
 | `even-usage-widget --help` | Help |
 

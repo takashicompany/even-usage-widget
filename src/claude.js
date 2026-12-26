@@ -2,7 +2,7 @@
 // https://code.claude.com/docs/en/statusline
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
-import { claudeSettingsFile } from './paths.js'
+import { claudeDir, claudeSettingsFile } from './paths.js'
 import { log, readConfig, writeJson } from './store.js'
 import { record } from './sync.js'
 
@@ -116,4 +116,46 @@ export function uninstallStatusLine(previous) {
   writeJson(file, settings)
   fs.rmSync(`${file}.even-usage-widget.bak`, { force: true })
   return { file, changed: true }
+}
+
+/**
+ * Current usage from Anthropic's OAuth usage endpoint. This is the same
+ * undocumented endpoint Claude Code's /usage screen uses; it is not a
+ * public API and may change or stop working. The access token is read from
+ * Claude Code's own credentials file and sent only to api.anthropic.com.
+ */
+const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
+
+/** Converts the usage endpoint response into windows; [] when absent. */
+export function windowsFromUsage(data) {
+  const windows = []
+  for (const [name, minutes] of Object.entries(WINDOWS)) {
+    const w = data?.[name]
+    if (!w || typeof w.utilization !== 'number') continue
+    const resets = w.resets_at ? Math.floor(Date.parse(w.resets_at) / 1000) : null
+    windows.push({
+      minutes,
+      used_percent: typeof w.utilization_precise === 'number' ? w.utilization_precise : w.utilization,
+      resets_at: Number.isInteger(resets) ? resets : null,
+    })
+  }
+  return windows
+}
+
+/** Reads the current Claude usage windows directly, bypassing status line snapshots. */
+export async function readClaudeUsage() {
+  const file = `${claudeDir()}/.credentials.json`
+  let token
+  try {
+    token = JSON.parse(fs.readFileSync(file, 'utf8'))?.claudeAiOauth?.accessToken
+  } catch {
+    throw new Error('Claude Code credentials not found (is Claude Code signed in?)')
+  }
+  if (!token) throw new Error('Claude Code credentials not found (is Claude Code signed in?)')
+  const res = await fetch(USAGE_URL, {
+    headers: { Authorization: `Bearer ${token}`, 'anthropic-beta': 'oauth-2025-04-20' },
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (!res.ok) throw new Error(`usage endpoint returned HTTP ${res.status} (token may have expired; run Claude Code once)`)
+  return windowsFromUsage(await res.json())
 }

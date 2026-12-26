@@ -1,12 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { installStatusLine, STATUSLINE_TAG, statusline, uninstallStatusLine } from './claude.js'
+import { installStatusLine, readClaudeUsage, STATUSLINE_TAG, statusline, uninstallStatusLine } from './claude.js'
 import { syncCodex } from './codex.js'
 import { claudeDir, claudeSettingsFile, configDir, DEFAULT_SERVER } from './paths.js'
 import { installScheduler, schedulerSupported, uninstallScheduler } from './scheduler.js'
 import { readConfig, readState, writeConfig } from './store.js'
-import { flush } from './sync.js'
+import { flush, forceSend } from './sync.js'
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
 const CLI_PATH = fs.realpathSync(fileURLToPath(import.meta.url))
@@ -22,6 +22,7 @@ Usage:
       --no-schedule    Do not install the background job for Codex
   even-usage-widget status              Show the current state and what the widget shows
   even-usage-widget codex               Read Codex usage now and send it
+  even-usage-widget refresh             Read current Claude usage and force-send it (fixes stale values)
   even-usage-widget uninstall           Undo setup (restores your previous status line)
   even-usage-widget --version
   even-usage-widget --help
@@ -193,6 +194,28 @@ async function codex(flags) {
   }
 }
 
+async function refresh() {
+  const config = readConfig()
+  if (!config?.key) {
+    console.error('Not set up. Run: even-usage-widget setup --key <key>')
+    process.exitCode = 2
+    return
+  }
+  try {
+    const windows = await readClaudeUsage()
+    if (windows.length === 0) {
+      console.error('Claude: no usage windows returned (is this a Pro/Max/Ultra plan?)')
+      process.exitCode = 1
+      return
+    }
+    await forceSend('claude', windows)
+    console.log(`Claude: ${describeWindows(windows)} (force-sent)`)
+  } catch (err) {
+    console.error(`Claude: ${err.message}`)
+    process.exitCode = 1
+  }
+}
+
 function uninstall() {
   const config = readConfig()
   const restored = uninstallStatusLine(config?.claude?.previousStatusLine ?? null)
@@ -217,6 +240,8 @@ export async function main(argv) {
       return statusline()
     case 'codex':
       return codex(flags)
+    case 'refresh':
+      return refresh()
     case 'flush':
       return flush(rest[0], Number(rest[1] ?? 0))
     case 'status':

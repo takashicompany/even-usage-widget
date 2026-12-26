@@ -181,3 +181,61 @@ export async function flush(agent, delaySeconds) {
   if (delaySeconds > 0) await new Promise((r) => setTimeout(r, delaySeconds * 1000))
   await sendPending(agent)
 }
+
+async function postJson(config, path, body) {
+  const res = await fetch(`${config.server}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status} from ${path}`)
+  return res.json().catch(() => ({}))
+}
+
+/**
+ * Force-sends authoritative current values for one agent.
+ * The server merge keeps the higher percent within a period, so a lower
+ * current value can only land after clearing the stored windows via
+ * /v1/reset. That endpoint clears every agent (history is kept), so the
+ * other agents' stored windows are read first and sent back unchanged.
+ */
+export async function forceSend(agent, windows) {
+  const config = readConfig()
+  if (!config?.key) throw new Error('not set up')
+  let others = {}
+  try {
+    const res = await fetch(`${config.server}/v1/history?key=${config.key}`, {
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    })
+    if (res.ok) {
+      const data = await res.json()
+      for (const [name, info] of Object.entries(data.agents ?? {})) {
+        if (name !== agent && Array.isArray(info.windows) && info.windows.length > 0) others[name] = info.windows
+      }
+    }
+  } catch {
+    /* proceed without preserving; other agents resend on their own schedule */
+  }
+  await postJson(config, '/v1/reset', { key: config.key })
+  await postUsage(config, agent, windows)
+  for (const [name, saved] of Object.entries(others)) {
+    try {
+      await postUsage(config, name, saved)
+    } catch (err) {
+      log(`${name}: restore after reset failed: ${err?.message ?? err}`)
+    }
+  }
+  const now = nowSec()
+  const state = readState()
+  state[agent] = {
+    ...state[agent],
+    lastSent: { at: now, fingerprint: fingerprint(windows), windows },
+    lastAttemptAt: now,
+    lastError: null,
+    waiterUntil: null,
+  }
+  delete state[agent].pending
+  writeState(state)
+  log(`${agent}: force-sent ${fingerprint(windows)}`)
+}
